@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photo-tool"
+version = "0.1.0"
+description = "照片管理工具 - RAW/JPG 整理与同步"
+requires-python = ">=3.10"
+dependencies = [
+    "typer[all]>=0.12.0",
+]
+
+[project.scripts]
+photo = "photo_tool.__main__:app"
+
+[project.urls]
+Homepage = "https://github.com/yourname/photo-tool"
