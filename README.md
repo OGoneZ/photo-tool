@@ -5,42 +5,29 @@
 ## 功能特性
 
 - **整理照片**：将散落的 RAW 和 JPG 文件分离到各自文件夹
-- **同步删除**：当 RAW 文件被删除时，自动清理对应的 JPG 文件
+- **同步删除**：清理孤立文件（单向 RAW→JPG 或双向同步）
 - **一致性检查**：检查 RAW 和 JPG 两边的文件是否完全对应
 - **支持 30+ 种 RAW 格式**：Nikon、Canon、Sony、Fuji、Panasonic、Pentax、Olympus、Hasselblad、Phase One 等
 
 ## 安装
 
-### 方式一：通过 pip 安装（推荐）
-
 ```bash
-pip install photo-tool
+# 1. 安装 pipx（如已安装可跳过）
+brew install pipx
+pipx ensurepath
+
+# 2. 克隆仓库
+git clone https://github.com/OGoneZ/photo-tool.git
+cd photo-tool
+
+# 3. 以可编辑模式安装，全局可用
+pipx install -e .
 ```
 
-安装完成后即可使用 `photo` 命令：
+安装完成后即可全局使用 `photo` 命令：
 
 ```bash
 photo --help
-```
-
-### 方式二：从源码运行
-
-```bash
-# 克隆仓库
-git clone https://github.com/yourname/photo-tool.git
-cd photo-tool
-
-# 安装依赖
-pip install -e .
-
-# 运行
-python -m photo_tool --help
-```
-
-### 方式三：直接运行脚本
-
-```bash
-python photo_tool/__main__.py --help
 ```
 
 ## 使用方法
@@ -50,12 +37,10 @@ python photo_tool/__main__.py --help
 将当前目录下的 RAW 和 JPG 文件分离到 RAW/ 和 JPG/ 文件夹：
 
 ```bash
+# 在当前目录执行
 photo organize
-```
 
-指定目录：
-
-```bash
+# 或指定目录
 photo organize /path/to/photos
 ```
 
@@ -76,6 +61,10 @@ photo organize /path/to/photos
 当 RAW 文件夹中的文件被删除后，清理 JPG 文件夹中对应的文件：
 
 ```bash
+# 在当前目录执行
+photo sync
+
+# 或指定目录
 photo sync /path/to/photos
 ```
 
@@ -87,11 +76,14 @@ photo sync /path/to/photos
 
 #### 选项
 
-| 选项        | 说明                         |
-| ----------- | ---------------------------- |
-| `--force` | 跳过确认直接删除（危险操作） |
+| 选项                 | 说明                         |
+| -------------------- | ---------------------------- |
+| `--force`          | 跳过确认直接删除（危险操作） |
+| `--both`, `-b` | 双向同步：同时删除 RAW 和 JPG 中的孤立文件 |
 
-示例：
+#### 单向同步（默认）
+
+默认只检查 JPG 中多余的孤立文件（仅在 RAW → JPG 方向同步）：
 
 ```bash
 # 交互式确认（默认）
@@ -101,11 +93,29 @@ photo sync /path/to/photos
 photo sync /path/to/photos --force
 ```
 
+#### 双向同步
+
+同时检查两边，删除任何一侧的孤立文件：
+
+```bash
+# 交互式确认
+photo sync /path/to/photos --both
+
+# 直接删除，不询问
+photo sync /path/to/photos --both --force
+```
+
+示例场景：在 Lightroom 中同时删除了某些 RAW 和对应的 JPG，双向同步确保两边完全一致。
+
 ### 3. 检查一致性
 
 检查 RAW 和 JPG 两边的文件是否完全对应：
 
 ```bash
+# 在当前目录执行
+photo check
+
+# 或指定目录
 photo check /path/to/photos
 ```
 
@@ -158,8 +168,11 @@ photo check /path/to/photos
 # 检查有哪些 JPG 对应的 RAW 已被删除
 photo check /path/to/photos
 
-# 同步删除孤立的 JPG 文件
-photo sync /path/to/photos --confirm
+# 单向同步：删除孤立的 JPG 文件（默认）
+photo sync /path/to/photos
+
+# 双向同步：同时删除孤立的 RAW 和 JPG 文件
+photo sync /path/to/photos --both
 ```
 
 ## 支持的 RAW 格式

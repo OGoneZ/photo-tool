@@ -101,8 +101,8 @@ def organize_photos(directory: Path, interactive: bool = True):
     typer.echo(f"  JPG: {len(jpg_files)} 个 -> {jpg_dir}")
 
 
-def sync_photos(directory: Path, interactive: bool = True):
-    """同步删除 - 检测 RAW 中被删除的文件，删除 JPG 中对应的文件"""
+def sync_photos(directory: Path, interactive: bool = True, both: bool = False):
+    """同步删除 - 检测并清理孤立文件（RAW 与 JPG 不匹配的）"""
     raw_dir = directory / "RAW"
     jpg_dir = directory / "JPG"
 
@@ -115,38 +115,48 @@ def sync_photos(directory: Path, interactive: bool = True):
 
     # 获取文件名（不含扩展名）的集合
     raw_names = {f.stem for f in raw_dir.iterdir() if f.is_file()}
-    jpg_files = {f.stem: f for f in jpg_dir.iterdir() if f.is_file()}
+    jpg_names = {f.stem for f in jpg_dir.iterdir() if f.is_file()}
 
     # 找出 JPG 中有但 RAW 中没有的文件
-    to_delete = []
-    for name, jpg_path in jpg_files.items():
-        if name not in raw_names:
-            to_delete.append((name, jpg_path))
+    jpg_orphans = {f.stem: f for f in jpg_dir.iterdir() if f.is_file() and f.stem not in raw_names}
+    # 找出 RAW 中有但 JPG 中没有的文件（仅在双向模式下）
+    raw_orphans = {}
+    if both:
+        raw_orphans = {f.stem: f for f in raw_dir.iterdir() if f.is_file() and f.stem not in jpg_names}
 
-    if not to_delete:
+    if not jpg_orphans and not raw_orphans:
         typer.echo("✓ 两边文件一致，无需同步")
         return
 
     # 显示待删除文件
-    typer.echo(f"\n发现 {len(to_delete)} 个文件在 RAW 中已被删除，JPG 中有对应文件:\n")
-    for name, path in to_delete:
-        typer.echo(f"  • {path.name}")
+    if jpg_orphans:
+        typer.echo(f"\n发现 {len(jpg_orphans)} 个 JPG 文件在 RAW 中无对应:\n")
+        for path in jpg_orphans.values():
+            typer.echo(f"  • {path.name}")
+
+    if raw_orphans:
+        typer.echo(f"\n发现 {len(raw_orphans)} 个 RAW 文件在 JPG 中无对应:\n")
+        for path in raw_orphans.values():
+            typer.echo(f"  • {path.name}")
 
     if not interactive:
         typer.secho("\n✗ 模拟运行: 不会删除任何文件\n", fg=typer.colors.YELLOW)
         return
 
     typer.echo()
-    confirm = typer.confirm("确认删除这些 JPG 文件?")
+    confirm = typer.confirm("确认删除这些文件?")
     if not confirm:
         typer.echo("已取消")
         return
 
     deleted = 0
-    for name, path in to_delete:
+    for path in jpg_orphans.values():
         path.unlink()
         deleted += 1
-    typer.secho(f"\n✓ 已删除 {deleted} 个 JPG 文件", fg=typer.colors.GREEN)
+    for path in raw_orphans.values():
+        path.unlink()
+        deleted += 1
+    typer.secho(f"\n✓ 已删除 {deleted} 个文件", fg=typer.colors.GREEN)
 
 
 @app.command()
@@ -178,15 +188,16 @@ def organize(
 def sync(
     path: Optional[str] = typer.Argument(None, help="照片目录（含 RAW/ 和 JPG/ 子文件夹），默认当前目录"),
     force: bool = typer.Option(False, "--force", help="跳过确认直接删除"),
+    both: bool = typer.Option(False, "--both", "-b", help="双向同步：同时删除孤立 RAW 和 JPG"),
 ):
-    """同步删除 - 检测 RAW 中被删除的文件，删除 JPG 中对应文件"""
+    """同步删除 - 检测并清理孤立文件"""
     directory = Path(path) if path else Path.cwd()
     if not directory.exists():
         typer.echo(f"错误: 目录不存在: {directory}")
         raise typer.Exit(1)
 
     typer.echo(f"\n🔍 检查目录: {directory}\n")
-    sync_photos(directory, dry_run=True, interactive=False)
+    sync_photos(directory, interactive=not force, both=both)
 
 
 @app.command()

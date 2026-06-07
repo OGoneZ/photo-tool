@@ -15,4 +15,4 @@ dependencies = [
 photo = "photo_tool.__main__:app"
 
 [project.urls]
-Homepage = "https://github.com/yourname/photo-tool"
+Homepage = "https://github.com/OGoneZ/photo-tool"
