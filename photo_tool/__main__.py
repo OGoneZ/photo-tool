@@ -5,7 +5,13 @@ import typer
 from pathlib import Path
 from typing import Optional
 
-app = typer.Typer(help="照片管理工具 - RAW/JPG 整理与同步")
+app = typer.Typer(
+    help="照片管理工具 - RAW/JPG 整理与同步",
+    invoke_without_command=True,
+    no_args_is_help=True,
+    add_completion=False,
+    context_settings={"allow_interspersed_args": False},
+)
 
 # RAW 格式支持列表
 RAW_EXTENSIONS = {
@@ -48,7 +54,7 @@ def scan_photos(directory: Path) -> tuple[list[Path], list[Path]]:
     return sorted(raw_files), sorted(jpg_files)
 
 
-def organize_photos(directory: Path, dry_run: bool = False):
+def organize_photos(directory: Path, interactive: bool = True):
     """整理照片到 RAW 和 JPG 文件夹"""
     raw_files, jpg_files = scan_photos(directory)
 
@@ -56,41 +62,46 @@ def organize_photos(directory: Path, dry_run: bool = False):
         typer.echo(f"在 {directory} 中未找到 RAW 或 JPG 文件")
         return
 
+    # 显示待移动文件
+    if raw_files:
+        typer.echo(f"\nRAW 文件 ({len(raw_files)} 个):")
+        for f in raw_files:
+            typer.echo(f"  • {f.name}")
+
+    if jpg_files:
+        typer.echo(f"\nJPG 文件 ({len(jpg_files)} 个):")
+        for f in jpg_files:
+            typer.echo(f"  • {f.name}")
+
+    if not interactive:
+        typer.secho("\n✗ 模拟运行: 不会移动任何文件\n", fg=typer.colors.YELLOW)
+        return
+
+    typer.echo()
+    confirm = typer.confirm("确认移动这些文件?")
+    if not confirm:
+        typer.echo("已取消")
+        return
+
     # 创建目标文件夹
     raw_dir = directory / "RAW"
     jpg_dir = directory / "JPG"
-
-    if not dry_run:
-        raw_dir.mkdir(exist_ok=True)
-        jpg_dir.mkdir(exist_ok=True)
+    raw_dir.mkdir(exist_ok=True)
+    jpg_dir.mkdir(exist_ok=True)
 
     # 移动文件
-    moved_raw = 0
-    moved_jpg = 0
-
     for f in raw_files:
-        if dry_run:
-            typer.echo(f"[DRY-RUN] 移动: {f.name} -> RAW/")
-        else:
-            f.rename(raw_dir / f.name)
-            moved_raw += 1
+        f.rename(raw_dir / f.name)
 
     for f in jpg_files:
-        if dry_run:
-            typer.echo(f"[DRY-RUN] 移动: {f.name} -> JPG/")
-        else:
-            f.rename(jpg_dir / f.name)
-            moved_jpg += 1
+        f.rename(jpg_dir / f.name)
 
-    if dry_run:
-        typer.secho(f"\n模拟完成: 将移动 {moved_raw} 个 RAW 和 {moved_jpg} 个 JPG", fg=typer.colors.YELLOW)
-    else:
-        typer.secho(f"\n✓ 完成!", fg=typer.colors.GREEN)
-        typer.echo(f"  RAW: {moved_raw} 个文件 -> {raw_dir}")
-        typer.echo(f"  JPG: {moved_jpg} 个文件 -> {jpg_dir}")
+    typer.secho(f"\n✓ 完成!", fg=typer.colors.GREEN)
+    typer.echo(f"  RAW: {len(raw_files)} 个 -> {raw_dir}")
+    typer.echo(f"  JPG: {len(jpg_files)} 个 -> {jpg_dir}")
 
 
-def sync_photos(directory: Path, dry_run: bool = True, interactive: bool = True):
+def sync_photos(directory: Path, interactive: bool = True):
     """同步删除 - 检测 RAW 中被删除的文件，删除 JPG 中对应的文件"""
     raw_dir = directory / "RAW"
     jpg_dir = directory / "JPG"
@@ -121,28 +132,27 @@ def sync_photos(directory: Path, dry_run: bool = True, interactive: bool = True)
     for name, path in to_delete:
         typer.echo(f"  • {path.name}")
 
-    if dry_run:
-        typer.secho(f"\n✗ 模拟运行: 不会删除任何文件\n", fg=typer.colors.YELLOW)
+    if not interactive:
+        typer.secho("\n✗ 模拟运行: 不会删除任何文件\n", fg=typer.colors.YELLOW)
         return
 
-    if interactive:
-        typer.echo()
-        confirm = typer.confirm("确认删除这些 JPG 文件?")
-
-    if not interactive or confirm:
-        deleted = 0
-        for name, path in to_delete:
-            path.unlink()
-            deleted += 1
-        typer.secho(f"\n✓ 已删除 {deleted} 个 JPG 文件", fg=typer.colors.GREEN)
-    else:
+    typer.echo()
+    confirm = typer.confirm("确认删除这些 JPG 文件?")
+    if not confirm:
         typer.echo("已取消")
+        return
+
+    deleted = 0
+    for name, path in to_delete:
+        path.unlink()
+        deleted += 1
+    typer.secho(f"\n✓ 已删除 {deleted} 个 JPG 文件", fg=typer.colors.GREEN)
 
 
 @app.command()
 def organize(
     path: Optional[str] = typer.Argument(None, help="照片所在目录，默认当前目录"),
-    dry_run: bool = typer.Option(False, "--dry-run", help="模拟运行，不实际移动文件"),
+    force: bool = typer.Option(False, "--force", help="跳过确认直接移动"),
 ):
     """整理照片 - 将 RAW 和 JPG 分别移动到 RAW/ 和 JPG/ 文件夹"""
     directory = Path(path) if path else Path.cwd()
@@ -161,21 +171,12 @@ def organize(
     typer.echo(f"  发现 {len(jpg_files)} 个 JPG 文件")
     typer.echo(f"\n  目标: {directory}/RAW/ 和 {directory}/JPG/")
 
-    if dry_run:
-        typer.secho("\n  [DRY-RUN 模式]\n", fg=typer.colors.YELLOW)
-
-    confirm = typer.confirm("\n确认移动?")
-    if not confirm:
-        typer.echo("已取消")
-        raise typer.Exit(0)
-
-    organize_photos(directory, dry_run)
+    organize_photos(directory, interactive=not force)
 
 
 @app.command()
 def sync(
     path: Optional[str] = typer.Argument(None, help="照片目录（含 RAW/ 和 JPG/ 子文件夹），默认当前目录"),
-    dry_run: bool = typer.Option(True, "--confirm/--dry-run", help="--confirm 执行实际删除（默认 dry-run）"),
     force: bool = typer.Option(False, "--force", help="跳过确认直接删除"),
 ):
     """同步删除 - 检测 RAW 中被删除的文件，删除 JPG 中对应文件"""
@@ -185,7 +186,7 @@ def sync(
         raise typer.Exit(1)
 
     typer.echo(f"\n🔍 检查目录: {directory}\n")
-    sync_photos(directory, dry_run=dry_run, interactive=not force)
+    sync_photos(directory, dry_run=True, interactive=False)
 
 
 @app.command()
