@@ -44,7 +44,7 @@ def scan_photos(directory: Path) -> tuple[list[Path], list[Path]]:
     jpg_files = []
 
     for item in directory.iterdir():
-        if item.is_file():
+        if item.is_file() and not item.name.startswith('._'):
             ext = item.suffix.lower()
             if ext in RAW_EXTENSIONS:
                 raw_files.append(item)
@@ -114,15 +114,15 @@ def sync_photos(directory: Path, interactive: bool = True, both: bool = False):
         return
 
     # 获取文件名（不含扩展名）的集合
-    raw_names = {f.stem for f in raw_dir.iterdir() if f.is_file()}
-    jpg_names = {f.stem for f in jpg_dir.iterdir() if f.is_file()}
+    raw_names = {f.stem for f in raw_dir.iterdir() if f.is_file() and not f.name.startswith('._')}
+    jpg_names = {f.stem for f in jpg_dir.iterdir() if f.is_file() and not f.name.startswith('._')}
 
     # 找出 JPG 中有但 RAW 中没有的文件
-    jpg_orphans = {f.stem: f for f in jpg_dir.iterdir() if f.is_file() and f.stem not in raw_names}
+    jpg_orphans = {f.stem: f for f in jpg_dir.iterdir() if f.is_file() and not f.name.startswith('._') and f.stem not in raw_names}
     # 找出 RAW 中有但 JPG 中没有的文件（仅在双向模式下）
     raw_orphans = {}
     if both:
-        raw_orphans = {f.stem: f for f in raw_dir.iterdir() if f.is_file() and f.stem not in jpg_names}
+        raw_orphans = {f.stem: f for f in raw_dir.iterdir() if f.is_file() and not f.name.startswith('._') and f.stem not in jpg_names}
 
     if not jpg_orphans and not raw_orphans:
         typer.echo("✓ 两边文件一致，无需同步")
@@ -151,11 +151,17 @@ def sync_photos(directory: Path, interactive: bool = True, both: bool = False):
 
     deleted = 0
     for path in jpg_orphans.values():
-        path.unlink()
-        deleted += 1
+        try:
+            path.unlink(missing_ok=True)
+            deleted += 1
+        except OSError:
+            pass
     for path in raw_orphans.values():
-        path.unlink()
-        deleted += 1
+        try:
+            path.unlink(missing_ok=True)
+            deleted += 1
+        except OSError:
+            pass
     typer.secho(f"\n✓ 已删除 {deleted} 个文件", fg=typer.colors.GREEN)
 
 
@@ -216,8 +222,8 @@ def check(
         typer.echo(f"错误: JPG 文件夹不存在: {jpg_dir}")
         raise typer.Exit(1)
 
-    raw_names = {f.stem for f in raw_dir.iterdir() if f.is_file()}
-    jpg_names = {f.stem for f in jpg_dir.iterdir() if f.is_file()}
+    raw_names = {f.stem for f in raw_dir.iterdir() if f.is_file() and not f.name.startswith('._')}
+    jpg_names = {f.stem for f in jpg_dir.iterdir() if f.is_file() and not f.name.startswith('._')}
 
     only_raw = jpg_names - raw_names
     only_jpg = raw_names - jpg_names
